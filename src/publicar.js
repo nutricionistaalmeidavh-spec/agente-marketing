@@ -20,12 +20,12 @@ export async function publicarPost(C, p) {
   p = await C.db.prepare("SELECT * FROM posts WHERE id=?").bind(p.id).first();
   p.midia = p.midia ? JSON.parse(p.midia) : null;
   try {
-    const a = await acesso(C, p.rede);
+    const a = await acesso(C, p.rede, p.conta);
     if (p.envio_id && Date.now() - Date.parse(p.envio_em) > PRAZO_ENVIO) return await falhar(C, p, "A rede não confirmou a publicação. Confira no perfil antes de tentar de novo.");
     await (p.rede === "threads" ? noThreads : noTikTok)(C, p, a);
   } catch (e) {
     console.error("publicar_falhou", p.rede, resumo(e));
-    if (e.acesso) await pedirReconexao(C, p.rede);
+    if (e.acesso) await pedirReconexao(C, p.rede, p.conta);
     if (e.acesso || e.codigo === "sem_conexao") return falhar(C, p, e.codigo === "sem_conexao" ? e.message : "O acesso à conta acabou. Conecte de novo em Ajustes.");
     if ((e.incerto || !(e instanceof ErroRede)) && p.envio_id) return esperar(C, p); // pode já ter saído: confere na próxima rodada
     const n = p.tentativas + 1;

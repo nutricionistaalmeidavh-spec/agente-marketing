@@ -4,13 +4,13 @@ import { threads, acesso, pedirReconexao } from "./redes.js";
 import { criarResposta } from "./ia.js";
 
 export const LIMITE_AUTOMATICAS = 30; // por dia e por cliente
-const um = (C, id) => C.db.prepare("SELECT c.*, p.texto AS post_texto FROM comentarios c JOIN posts p ON p.id=c.post WHERE c.cliente=? AND c.id=?").bind(C.id, String(id)).first();
+const um = (C, id) => C.db.prepare("SELECT c.*, p.texto AS post_texto, p.conta FROM comentarios c JOIN posts p ON p.id=c.post WHERE c.cliente=? AND c.id=?").bind(C.id, String(id)).first();
 
-export async function lerComentarios(C) {
-  await C.db.prepare("UPDATE conexoes SET lido_em=? WHERE cliente=? AND rede='threads'").bind(agoraISO(), C.id).run();
-  const posts = (await C.db.prepare("SELECT id, remoto_id FROM posts WHERE cliente=? AND rede='threads' AND status='publicado' AND remoto_id IS NOT NULL AND publicado_em>? ORDER BY id DESC LIMIT 5").bind(C.id, daqui(-7 * 864e5)).all()).results;
+export async function lerComentarios(C, conta) {
+  await C.db.prepare("UPDATE contas SET lido_em=? WHERE cliente=? AND rede='threads' AND conta_id=?").bind(agoraISO(), C.id, conta).run();
+  const posts = (await C.db.prepare("SELECT id, remoto_id FROM posts WHERE cliente=? AND rede='threads' AND conta=? AND status='publicado' AND remoto_id IS NOT NULL AND publicado_em>? ORDER BY id DESC LIMIT 5").bind(C.id, conta, daqui(-7 * 864e5)).all()).results;
   if (!posts.length) return;
-  const { token } = await acesso(C, "threads");
+  const { token } = await acesso(C, "threads", conta);
   for (const p of posts) {
     const d = await threads(token, `${p.remoto_id}/conversation`, { fields: "id,text,username,timestamp,permalink,is_reply_owned_by_me,replied_to", limit: "50" });
     const deles = (d.data || []).filter((x) => x.id && !x.is_reply_owned_by_me && x.text), nossos = (d.data || []).filter((x) => x.is_reply_owned_by_me && x.replied_to?.id);
@@ -43,7 +43,7 @@ export async function responder(C, id) {
   const c = await um(C, id), muda = (status, envio = c.envio_id) => C.db.prepare("UPDATE comentarios SET status=?, envio_id=?, respondido_em=?, tentativas=tentativas+1, trava_ate=? WHERE cliente=? AND id=?")
     .bind(status, envio, status === "respondido" ? agoraISO() : null, daqui(50e3), C.id, c.id).run();
   try {
-    const { token } = await acesso(C, "threads");
+    const { token } = await acesso(C, "threads", c.conta);
     if (c.envio_id) {
       const s = (await threads(token, c.envio_id, { fields: "status" })).status;
       if (s === "PUBLISHED") return !!(await muda("respondido"));
@@ -59,14 +59,14 @@ export async function responder(C, id) {
     return true;
   } catch (e) {
     console.error("resposta_falhou", resumo(e));
-    if (e.acesso) await pedirReconexao(C, "threads");
+    if (e.acesso) await pedirReconexao(C, "threads", c.conta);
     await muda(e.incerto && c.envio_id && c.tentativas < 5 ? "enviando" : "falhou");
     return false;
   }
 }
 
 export async function listarComentarios(C) {
-  const r = await C.db.prepare("SELECT c.id, c.usuario, c.texto, c.link, c.status, c.resposta, c.criado_em, c.automatica, substr(p.texto,1,120) AS post FROM comentarios c JOIN posts p ON p.id=c.post WHERE c.cliente=? AND c.status<>'ignorado' ORDER BY CASE WHEN c.status IN ('novo','rascunho','falhou') THEN 0 ELSE 1 END, c.criado_em DESC LIMIT 100").bind(C.id).all();
+  const r = await C.db.prepare("SELECT c.id, c.usuario, c.texto, c.link, c.status, c.resposta, c.criado_em, c.automatica, substr(p.texto,1,120) AS post, p.conta FROM comentarios c JOIN posts p ON p.id=c.post WHERE c.cliente=? AND c.status<>'ignorado' ORDER BY CASE WHEN c.status IN ('novo','rascunho','falhou') THEN 0 ELSE 1 END, c.criado_em DESC LIMIT 100").bind(C.id).all();
   return json({ comentarios: r.results });
 }
 export async function mudarComentario(C, corpo) {

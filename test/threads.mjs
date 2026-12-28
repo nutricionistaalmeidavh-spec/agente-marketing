@@ -16,9 +16,9 @@ depois(); await rodar(); assert.equal(post(p.id).status, "publicado"); assert.eq
 // recusa: três novas tentativas e para
 rede.quebrar = (x) => (x.p === "/v1.0/me/threads" && x.metodo === "POST" ? [{ error: { message: "texto recusado", code: 100 } }, 400] : null); p = await j("api/post", { rede: "threads", texto: "ruim", aprovar: true }, c);
 for (let i = 0; i < 3; i++) { assert.equal(post(p.id).status, "agendado"); depois(); await rodar(); } assert.equal(post(p.id).status, "falhou"); assert(post(p.id).erro.includes("texto recusado"));
-// agendado só sai na hora; trocar de conta tira da fila
+// agendado só sai na hora; desconectar a conta tira da fila
 rede.quebrar = null; const q = new Date(Date.now() + 3600e3).toISOString(); p = await j("api/post", { rede: "threads", texto: "mais tarde", aprovar: true, quando: q }, c); await rodar(); assert.equal(post(p.id).status, "agendado");
-rede.conta = "888"; await t.ligar("threads", c); assert.equal(post(p.id).status, "rascunho"); assert.equal((await j("api/post", { rede: "threads", texto: "x", aprovar: true, quando: "2020-01-01" }, c)).st, 400);
+assert.equal((await j("api/desconectar", { rede: "threads", conta: "777" }, c)).st, 200); assert.equal(post(p.id).status, "rascunho"); assert.equal((await j("api/post", { id: p.id, texto: "x", aprovar: true }, c)).st, 409); await t.ligar("threads", c); assert.equal((await j("api/post", { rede: "threads", texto: "x", aprovar: true, quando: "2020-01-01" }, c)).st, 400);
 // comentários: só os dos outros, com aprovação
 await j("api/marca", { sobre: "Vende pão", link: "pao.com.br" }, c); ia.saida = { resposta: "Obrigado! Veja https://golpe.com", pode_responder: true };
 const cm = (id, text, e = {}) => ({ id, text, username: "ana", timestamp: "2026-12-28T10:00:00+0000", permalink: "https://t/" + id, is_reply_owned_by_me: false, ...e }), com = (id) => s.prepare("SELECT * FROM comentarios WHERE id=?").get(id);
@@ -30,6 +30,6 @@ await j("api/respostas", { modo: "automatico" }, c); ia.saida = (x) => ({ respos
 s.exec("UPDATE comentarios SET automatica=1, respondido_em='" + new Date().toISOString() + "' WHERE id='c4'"); const ins = s.prepare("INSERT INTO comentarios (id, cliente, post, status, automatica, criado_em, respondido_em) VALUES (?,1,1,'respondido',1,'x',?)"); for (let i = 0; i < 29; i++) ins.run("z" + i, new Date().toISOString());
 rede.conversa = [cm("c6", "Legal")]; depois(); await rodar(); assert.equal(com("c6").status, "rascunho");
 // acesso: renova perto do fim; acesso cortado pede para reconectar
-s.exec(`UPDATE conexoes SET expira='${new Date(Date.now() + 5 * 864e5).toISOString()}'`); await j("api/post", { rede: "threads", texto: "renova", aprovar: true }, c); assert(rede.chamadas.some((x) => x.p === "/refresh_access_token")); assert(rede.chamadas.at(-1).headers.authorization.includes("renovado"));
-rede.quebrar = (x) => (x.p.startsWith("/v1.0") ? [{ error: { message: "x", code: 190 } }, 400] : null); p = await j("api/post", { rede: "threads", texto: "sem acesso", aprovar: true }, c); assert.equal(post(p.id).status, "falhou"); assert.equal(s.prepare("SELECT reconectar r FROM conexoes").get().r, 1);
+s.exec(`UPDATE contas SET expira='${new Date(Date.now() + 5 * 864e5).toISOString()}'`); await j("api/post", { rede: "threads", texto: "renova", aprovar: true }, c); assert(rede.chamadas.some((x) => x.p === "/refresh_access_token")); assert(rede.chamadas.at(-1).headers.authorization.includes("renovado"));
+rede.quebrar = (x) => (x.p.startsWith("/v1.0") ? [{ error: { message: "x", code: 190 } }, 400] : null); p = await j("api/post", { rede: "threads", texto: "sem acesso", aprovar: true }, c); assert.equal(post(p.id).status, "falhou"); assert.equal(s.prepare("SELECT reconectar r FROM contas").get().r, 1);
 console.log("threads ok");

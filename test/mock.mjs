@@ -46,6 +46,6 @@ export function criar(extra = {}) {
   const rodar = async () => { await w.scheduled({}, env, ctx); await fim(); };
   const subir = async (c, tipo = "video/mp4", b = Buffer.from("video-de-teste")) => (await cru("/painel/api/midia", { method: "POST", headers: { "x-artisys": "1", "content-type": tipo, "content-length": String(b.length), cookie: c }, body: b })).json();
   const assinado = (d, seg = env.THREADS_APP_SECRET) => { const p = Buffer.from(JSON.stringify(d)).toString("base64url"); return createHmac("sha256", seg).update(p).digest("base64url") + "." + p; };
-  const depois = () => { for (const t of ["posts", "comentarios"]) s.exec(`UPDATE ${t} SET trava_ate='2020-01-01T00:00:00.000Z' WHERE trava_ate IS NOT NULL`); s.exec("UPDATE posts SET quando='2020-01-01T00:00:00.000Z' WHERE status='agendado'; UPDATE conexoes SET lido_em=NULL"); };
+  const depois = () => { for (const t of ["posts", "comentarios"]) s.exec(`UPDATE ${t} SET trava_ate='2020-01-01T00:00:00.000Z' WHERE trava_ate IS NOT NULL`); s.exec("UPDATE posts SET quando='2020-01-01T00:00:00.000Z' WHERE status='agendado'; UPDATE contas SET lido_em=NULL"); };
   return { s, env, rede, ia, arq, cru, j, entrar, cliente, ligar, rodar, subir, assinado, depois };
 }

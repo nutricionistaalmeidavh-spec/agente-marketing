@@ -11,7 +11,7 @@ export async function conferirSenha(hash, senha) {
   return !!h && iguais(h, await hmacHex(sal, senha));
 }
 export async function listarClientes(db) {
-  return json({ clientes: (await db.prepare(`SELECT c.id, c.codigo, c.nome, c.ativa, (SELECT group_concat(rede) FROM conexoes x WHERE x.cliente=c.id AND x.reconectar=0) AS redes,
+  return json({ clientes: (await db.prepare(`SELECT c.id, c.codigo, c.nome, c.ativa, (SELECT group_concat(DISTINCT rede) FROM contas x WHERE x.cliente=c.id AND x.reconectar=0) AS redes,
     (SELECT count(*) FROM posts p WHERE p.cliente=c.id AND p.status='publicado') AS publicados FROM clientes c WHERE c.id>1 ORDER BY c.nome COLLATE NOCASE LIMIT 1000`).all()).results });
 }
 export async function criarCliente(db, corpo) {

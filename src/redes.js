@@ -76,30 +76,35 @@ export async function terminarLogin(C, rede, url) {
     usuario = limpar((await tiktok(token, "post/publish/creator_info/query/").catch(() => ({}))).creator_username, 80);
   }
   if (!conta) throw new ErroRede("A rede não disse qual é a conta.");
-  if (await C.db.prepare("SELECT 1 FROM conexoes WHERE rede=? AND conta_id=? AND cliente<>?").bind(rede, conta, C.id).first()) return "outra";
-  const antiga = await C.db.prepare("SELECT conta_id FROM conexoes WHERE cliente=? AND rede=?").bind(C.id, rede).first();
-  // Trocou de conta: o que estava na fila foi aprovado para a conta antiga e volta para rascunho.
-  if (antiga && antiga.conta_id !== conta) await soltarFila(C, rede);
-  const dono = `${C.id}|${rede}`;
-  await C.db.prepare(`INSERT INTO conexoes (cliente, rede, conta_id, usuario, token, renova, expira, ligada_em) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(cliente, rede) DO UPDATE SET
-    conta_id=excluded.conta_id, usuario=excluded.usuario, token=excluded.token, renova=excluded.renova, expira=excluded.expira, ligada_em=excluded.ligada_em, reconectar=0, trava_ate=NULL`)
+  const antiga = await lerConta(C, rede, conta), dono = `${C.id}|${rede}`;
+  // Se a conta já é de outro cliente, a condição do final não deixa trocar o dono.
+  const r = await C.db.prepare(`INSERT INTO contas (cliente, rede, conta_id, usuario, token, renova, expira, ligada_em) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(rede, conta_id) DO UPDATE SET
+    usuario=excluded.usuario, token=excluded.token, renova=excluded.renova, expira=excluded.expira, ligada_em=excluded.ligada_em, reconectar=0, trava_ate=NULL WHERE contas.cliente=excluded.cliente`)
     .bind(C.id, rede, conta, usuario, await cifrar(C.env, dono, token), renova && (await cifrar(C.env, dono, renova)), daqui((segundos || 3600) * 1000), agoraISO()).run();
-  return "ok";
+  if (!r.meta.changes) return "outra";
+  return antiga && !antiga.reconectar ? "mesma" : "ok";
 }
-const soltarFila = (C, rede) => C.db.prepare("UPDATE posts SET status='rascunho', envio_id=NULL, envio_em=NULL, opcoes=NULL, trava_ate=NULL WHERE cliente=? AND rede=? AND status='agendado'").bind(C.id, rede).run();
+// O que estava na fila foi aprovado para esta conta: sem ela, volta para revisão.
+const soltarFila = (C, rede, conta) => C.db.prepare("UPDATE posts SET status='rascunho', envio_id=NULL, envio_em=NULL, opcoes=NULL, trava_ate=NULL WHERE cliente=? AND rede=? AND conta=? AND status='agendado'").bind(C.id, rede, conta).run();
 
-export const lerConexao = (C, rede) => C.db.prepare("SELECT * FROM conexoes WHERE cliente=? AND rede=?").bind(C.id, rede).first();
-export const pedirReconexao = (C, rede) => C.db.prepare("UPDATE conexoes SET reconectar=1 WHERE cliente=? AND rede=?").bind(C.id, rede).run();
+export const lerConta = (C, rede, conta) => C.db.prepare("SELECT * FROM contas WHERE cliente=? AND rede=? AND conta_id=?").bind(C.id, rede, String(conta || "")).first();
+// Sem escolha feita, vale a única conta da rede. Com duas ou mais, a pessoa precisa escolher.
+export async function escolherConta(C, rede, conta) {
+  if (conta) return lerConta(C, rede, conta);
+  const l = (await C.db.prepare("SELECT * FROM contas WHERE cliente=? AND rede=? LIMIT 2").bind(C.id, rede).all()).results;
+  return l.length === 1 ? l[0] : null;
+}
+export const pedirReconexao = (C, rede, conta) => C.db.prepare("UPDATE contas SET reconectar=1 WHERE cliente=? AND rede=? AND conta_id=?").bind(C.id, rede, conta).run();
 
 // O TikTok troca a chave de renovação a cada uso, então só uma renovação por vez.
-export async function acesso(C, rede) {
-  const c = await lerConexao(C, rede), dono = `${C.id}|${rede}`;
+export async function acesso(C, rede, conta) {
+  const c = await lerConta(C, rede, conta), dono = `${C.id}|${rede}`;
   if (!c || c.reconectar) throw new ErroRede(`Conecte a conta do ${REDES[rede]} em Ajustes.`, { codigo: "sem_conexao" });
   const falta = Date.parse(c.expira) - Date.now(), token = await decifrar(C.env, dono, c.token);
-  if (!token) { await pedirReconexao(C, rede); throw new ErroRede(`Conecte de novo a conta do ${REDES[rede]}.`, { codigo: "sem_conexao" }); }
+  if (!token) { await pedirReconexao(C, rede, conta); throw new ErroRede(`Conecte de novo a conta do ${REDES[rede]}.`, { codigo: "sem_conexao" }); }
   if (falta > (rede === "threads" ? 10 * 864e5 : 15 * 60e3)) return { token, conta: c.conta_id };
   const t = agoraISO();
-  if (!(await C.db.prepare("UPDATE conexoes SET trava_ate=? WHERE cliente=? AND rede=? AND (trava_ate IS NULL OR trava_ate<?)").bind(daqui(60e3), C.id, rede, t).run()).meta.changes) {
+  if (!(await C.db.prepare("UPDATE contas SET trava_ate=? WHERE cliente=? AND rede=? AND conta_id=? AND (trava_ate IS NULL OR trava_ate<?)").bind(daqui(60e3), C.id, rede, conta, t).run()).meta.changes) {
     if (falta > 30e3) return { token, conta: c.conta_id };
     throw new ErroRede("A conexão está sendo renovada. Tente em um minuto.", { codigo: "renovando" });
   }
@@ -113,23 +118,24 @@ export async function acesso(C, rede) {
       novo = await tokenTikTok(C.env, { grant_type: "refresh_token", refresh_token: await decifrar(C.env, dono, c.renova || "") });
       if (novo.refresh_token) renova = await cifrar(C.env, dono, novo.refresh_token);
     }
-    await C.db.prepare("UPDATE conexoes SET token=?, renova=?, expira=?, trava_ate=NULL WHERE cliente=? AND rede=? AND conta_id=?").bind(await cifrar(C.env, dono, novo.access_token), renova, daqui((novo.expires_in || 3600) * 1000), C.id, rede, c.conta_id).run();
+    await C.db.prepare("UPDATE contas SET token=?, renova=?, expira=?, trava_ate=NULL WHERE cliente=? AND rede=? AND conta_id=?").bind(await cifrar(C.env, dono, novo.access_token), renova, daqui((novo.expires_in || 3600) * 1000), C.id, rede, c.conta_id).run();
     return { token: novo.access_token, conta: c.conta_id };
   } catch (e) {
-    if (e.acesso || falta <= 0 && !e.incerto) await pedirReconexao(C, rede);
+    if (e.acesso || falta <= 0 && !e.incerto) await pedirReconexao(C, rede, conta);
     else if (falta > 60e3) return { token, conta: c.conta_id };
     throw e;
   }
 }
 
-export async function desconectar(C, rede) {
-  if (!REDES[rede]) return json({ erro: "Rede desconhecida." }, 400);
+export async function desconectar(C, rede, conta) {
+  const c = await lerConta(C, rede, conta);
+  if (!c) return json({ erro: "Conta não encontrada." }, 404);
   if (rede === "tiktok" && configurada(C.env, rede)) {
-    const c = await lerConexao(C, rede), token = c && (await decifrar(C.env, `${C.id}|${rede}`, c.token));
+    const token = await decifrar(C.env, `${C.id}|${rede}`, c.token);
     if (token) await chamar(`${TIKTOK}/v2/oauth/revoke/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_key: C.env.TIKTOK_CLIENT_KEY, client_secret: C.env.TIKTOK_CLIENT_SECRET, token }) }).catch(() => {});
   }
-  await soltarFila(C, rede);
-  await C.db.prepare("DELETE FROM conexoes WHERE cliente=? AND rede=?").bind(C.id, rede).run();
+  await soltarFila(C, rede, c.conta_id);
+  await C.db.prepare("DELETE FROM contas WHERE cliente=? AND rede=? AND conta_id=?").bind(C.id, rede, c.conta_id).run();
   return json({ ok: true });
 }
 
@@ -140,11 +146,11 @@ export async function avisoMeta(request, env, url, apagar) {
   let d = null;
   try { if (corpo && (await iguais(deB64(sig).join(), (await hmacBytes(env.THREADS_APP_SECRET, corpo)).join()))) d = JSON.parse(new TextDecoder().decode(deB64(corpo))); } catch { /* assinatura inválida */ }
   if (!d?.user_id) return json({ erro: "assinatura" }, 401);
-  const c = await env.DB.prepare("SELECT cliente FROM conexoes WHERE rede='threads' AND conta_id=?").bind(String(d.user_id)).first();
+  const conta = String(d.user_id), c = await env.DB.prepare("SELECT cliente FROM contas WHERE rede='threads' AND conta_id=?").bind(conta).first();
   if (c) {
-    await soltarFila({ id: c.cliente, db: env.DB }, "threads");
-    await env.DB.prepare("DELETE FROM conexoes WHERE cliente=? AND rede='threads'").bind(c.cliente).run();
-    if (apagar) await env.DB.prepare("DELETE FROM comentarios WHERE cliente=?").bind(c.cliente).run();
+    await soltarFila({ id: c.cliente, db: env.DB }, "threads", conta);
+    await env.DB.prepare("DELETE FROM contas WHERE rede='threads' AND conta_id=?").bind(conta).run();
+    if (apagar) await env.DB.prepare("DELETE FROM comentarios WHERE cliente=? AND post IN (SELECT id FROM posts WHERE cliente=? AND rede='threads' AND conta=?)").bind(c.cliente, c.cliente, conta).run();
   }
   if (!apagar) return json({ ok: true });
   const codigo = sorteio(16);

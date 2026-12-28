@@ -18,7 +18,7 @@ for (const [motivo, espera] of [["Invalid client_secret: seg-threads", "chave se
 rede.quebrar = null;
 t.env.THREADS_APP_SECRET = " seg-threads\n"; const l = await ligar("threads", A.c); t.env.THREADS_APP_SECRET = "seg-threads";
 assert.equal(rede.chamadas.findLast((c) => c.p === "/oauth/access_token").body.client_secret, "seg-threads"); assert.equal(l.aviso, "ok"); assert.equal(l.url.searchParams.get("redirect_uri"), "https://agente.exemplo/painel/volta/threads"); assert(l.url.searchParams.get("scope").includes("threads_manage_replies"));
-assert.equal((await ligar("threads", B.c)).aviso, "outra"); assert(!JSON.stringify(s.prepare("SELECT * FROM conexoes").all()).includes("longo"));
+assert.equal((await ligar("threads", B.c)).aviso, "outra"); assert(!JSON.stringify(s.prepare("SELECT * FROM contas").all()).includes("longo"));
 rede.tkScope = "user.info.basic"; assert.equal((await ligar("tiktok", A.c)).aviso, "sem_permissao"); rede.tkScope = "user.info.basic,video.publish"; assert.equal((await ligar("tiktok", A.c)).aviso, "ok");
 // cada cliente só mexe no que é dele
 const p = await j("api/post", { rede: "threads", texto: "da padaria" }, A.c), m = (await t.subir(A.c, "image/png")).midia;
@@ -27,7 +27,7 @@ assert.equal((await j("api/post", { rede: "threads", texto: "x", midia: m }, B.c
 // a Meta avisa que removeram o app; assinatura falsa não vale
 const meta = (p, d) => cru(p, { method: "POST", body: new URLSearchParams({ signed_request: d }) });
 assert.equal((await meta("/meta/apagar", t.assinado({ user_id: "777" }, "errado"))).status, 401); assert.equal((await meta("/meta/apagar", "lixo")).status, 401);
-const x = await (await meta("/meta/apagar", t.assinado({ user_id: "777" }))).json(); assert(x.confirmation_code.length === 16 && x.url.startsWith("https://agente.exemplo/exclusao")); assert.equal(s.prepare("SELECT count(*) n FROM conexoes WHERE rede='threads'").get().n, 0);
+const x = await (await meta("/meta/apagar", t.assinado({ user_id: "777" }))).json(); assert(x.confirmation_code.length === 16 && x.url.startsWith("https://agente.exemplo/exclusao")); assert.equal(s.prepare("SELECT count(*) n FROM contas WHERE rede='threads'").get().n, 0);
 // pausar e trocar a senha derrubam a sessão
 const id = s.prepare("SELECT id FROM clientes WHERE codigo=?").get(A.codigo).id; await j("api/cliente-mudar", { id, acao: "senha" }, dono); assert.equal((await j("api/estado", null, A.c)).st, 401);
 await j("api/cliente-mudar", { id: id + 1, acao: "ativa", ativa: false }, dono); assert.equal((await j("api/estado", null, B.c)).st, 401); assert.equal((await j("api/cliente-mudar", { id: 1, acao: "senha" }, dono)).st, 404);

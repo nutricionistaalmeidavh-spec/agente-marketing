@@ -48,6 +48,11 @@ export async function prepararBanco(db) {
     "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, senha_hash TEXT, ativa INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS config (cliente INTEGER NOT NULL, chave TEXT NOT NULL, valor TEXT, PRIMARY KEY (cliente, chave))",
     "CREATE TABLE IF NOT EXISTS conexoes (cliente INTEGER NOT NULL, rede TEXT NOT NULL, conta_id TEXT NOT NULL, usuario TEXT, token TEXT NOT NULL, renova TEXT, expira TEXT NOT NULL, reconectar INTEGER NOT NULL DEFAULT 0, trava_ate TEXT, lido_em TEXT, ligada_em TEXT NOT NULL, PRIMARY KEY (cliente, rede), UNIQUE (rede, conta_id))",
+    // Um cliente pode ter várias contas da mesma rede. A tabela conexoes é a antiga (uma por rede): o que estiver nela passa para cá.
+    "CREATE TABLE IF NOT EXISTS contas (rede TEXT NOT NULL, conta_id TEXT NOT NULL, cliente INTEGER NOT NULL, usuario TEXT, token TEXT NOT NULL, renova TEXT, expira TEXT NOT NULL, reconectar INTEGER NOT NULL DEFAULT 0, trava_ate TEXT, lido_em TEXT, ligada_em TEXT NOT NULL, PRIMARY KEY (rede, conta_id))",
+    "CREATE INDEX IF NOT EXISTS idx_contas_cliente ON contas(cliente, rede)",
+    "INSERT OR IGNORE INTO contas (rede, conta_id, cliente, usuario, token, renova, expira, reconectar, lido_em, ligada_em) SELECT rede, conta_id, cliente, usuario, token, renova, expira, reconectar, lido_em, ligada_em FROM conexoes",
+    "DELETE FROM conexoes",
     // status: rascunho, agendado, publicando, publicado, falhou
     "CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, cliente INTEGER NOT NULL, rede TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'rascunho', titulo TEXT, texto TEXT NOT NULL, roteiro TEXT, midia TEXT, opcoes TEXT, quando TEXT, envio_id TEXT, envio_em TEXT, remoto_id TEXT, link TEXT, tentativas INTEGER NOT NULL DEFAULT 0, trava_ate TEXT, erro TEXT, origem TEXT NOT NULL, criado_em TEXT NOT NULL, publicado_em TEXT)",
     "CREATE INDEX IF NOT EXISTS idx_posts_cliente ON posts(cliente, status, id)",
@@ -60,6 +65,11 @@ export async function prepararBanco(db) {
     "CREATE TABLE IF NOT EXISTS exclusoes (codigo TEXT PRIMARY KEY, criado_em TEXT NOT NULL)",
     "INSERT OR IGNORE INTO clientes (id, codigo, nome, criado_em) VALUES (1, 'artisys', 'ArtiSys', '2026-12-28T00:00:00.000Z')",
   ].map((s) => db.prepare(s)));
+  // posts.conta: por qual conta o post sai. Os posts que já existiam ficam com a única conta que o cliente tinha.
+  await db.prepare("SELECT conta FROM posts LIMIT 1").all().catch(() => db.batch([
+    "ALTER TABLE posts ADD COLUMN conta TEXT",
+    "UPDATE posts SET conta=(SELECT k.conta_id FROM contas k WHERE k.cliente=posts.cliente AND k.rede=posts.rede)",
+  ].map((s) => db.prepare(s))).catch((e) => { if (!/duplicate column/i.test(resumo(e))) throw e; }));
   bancoPronto = true;
 }
 

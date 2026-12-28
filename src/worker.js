@@ -64,13 +64,13 @@ async function rotaApi(request, env, ctx, caminho, C, url) {
   if (C.id !== 1 && SO_DONO.includes(caminho)) return json({ erro: "Sem permissão neste acesso." }, 403);
   if (request.method !== "POST") switch (caminho) {
     case "estado": {
-      const con = (await C.db.prepare("SELECT rede, usuario, reconectar FROM conexoes WHERE cliente=?").bind(C.id).all()).results;
-      return json({ dono: C.id === 1, nome: C.nome, redes: Object.keys(REDES).map((r) => ({ rede: r, nome: REDES[r], disponivel: configurada(env, r), ...(con.find((x) => x.rede === r) || {}), ligada: con.some((x) => x.rede === r && !x.reconectar) })),
+      const con = (await C.db.prepare("SELECT rede, conta_id AS id, usuario, reconectar FROM contas WHERE cliente=? ORDER BY ligada_em").bind(C.id).all()).results;
+      return json({ dono: C.id === 1, nome: C.nome, redes: Object.keys(REDES).map((r) => ({ rede: r, nome: REDES[r], disponivel: configurada(env, r), contas: con.filter((x) => x.rede === r) })),
         marca: await lerMarca(C), rotina: await lerRotina(C), respostas: await lerConfig(C, "respostas", "aprovar"), erro_conexao: await lerConfig(C, "erro_conexao", ""), tiktok_auditado: auditado(env), ia_hoje: Math.min(100, Math.round((await gastoHoje(C.db, C.id)) / limiteCliente(env) * 100)) });
     }
     case "posts": return listarPosts(C);
     case "comentarios": return listarComentarios(C);
-    case "conta-tiktok": return contaTikTok(C);
+    case "conta-tiktok": return contaTikTok(C, url.searchParams.get("conta"));
     case "midia": {
       const p = await C.db.prepare("SELECT midia FROM posts WHERE cliente=? AND id=?").bind(C.id, Number(url.searchParams.get("post")) || 0).first(), m = JSON.parse(p?.midia || "null");
       return m ? entregar(request, env, m.chave) : json({ erro: "nao_encontrado" }, 404);
@@ -82,7 +82,7 @@ async function rotaApi(request, env, ctx, caminho, C, url) {
   const corpo = (await request.json().catch(() => null)) || {};
   switch (caminho) {
     case "conectar": return comecarLogin(C, corpo.rede, new URL(env.ENDERECO));
-    case "desconectar": return desconectar(C, corpo.rede);
+    case "desconectar": return desconectar(C, corpo.rede, corpo.conta);
     case "marca": await gravarConfig(C, "marca", JSON.stringify(Object.fromEntries(Object.entries(CAMPOS_MARCA).map(([k, max]) => [k, limpar(corpo[k], max)])))); return json({ ok: true });
     case "rotina": return salvarRotina(C, corpo);
     case "respostas": await gravarConfig(C, "respostas", corpo.modo === "automatico" ? "automatico" : "aprovar"); return json({ ok: true });
@@ -106,8 +106,8 @@ export async function rodada(env) {
   for (const p of fila) await tentar("publicar", p.cliente, (C) => publicarPost(C, p));
   const presas = (await db.prepare("SELECT id, cliente FROM comentarios WHERE status='enviando' AND trava_ate<? LIMIT 2").bind(t).all()).results;
   for (const c of presas) await tentar("resposta", c.cliente, (C) => responder(C, c.id));
-  const vez = await db.prepare("SELECT x.cliente FROM conexoes x JOIN clientes c ON c.id=x.cliente AND c.ativa=1 WHERE x.rede='threads' AND x.reconectar=0 AND (x.lido_em IS NULL OR x.lido_em<?) ORDER BY x.lido_em LIMIT 1").bind(daqui(-14 * 60e3)).first();
-  if (vez) await tentar("comentarios", vez.cliente, async (C) => { await lerComentarios(C); await prepararRespostas(C); });
+  const vez = await db.prepare("SELECT x.cliente, x.conta_id FROM contas x JOIN clientes c ON c.id=x.cliente AND c.ativa=1 WHERE x.rede='threads' AND x.reconectar=0 AND (x.lido_em IS NULL OR x.lido_em<?) ORDER BY x.lido_em LIMIT 1").bind(daqui(-14 * 60e3)).first();
+  if (vez) await tentar("comentarios", vez.cliente, async (C) => { await lerComentarios(C, vez.conta_id); await prepararRespostas(C); });
   const lig = (await db.prepare("SELECT cliente FROM config WHERE chave='rotina' ORDER BY cliente").all()).results;
   for (const r of lig) if (await tentar("rotina", r.cliente, rodarRotina)) break;
 }

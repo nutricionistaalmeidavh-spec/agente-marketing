@@ -13,6 +13,8 @@ Escreve, agenda e publica posts no Threads e no TikTok pelas APIs oficiais, para
 | Comentários | lê, sugere resposta e responde (com aprovação ou sozinho) | não |
 | Mensagem direta | não existe na API | não |
 
+Cada cliente pode conectar várias contas da mesma rede e escolhe a conta em cada post. A rotina diária usa uma conta do Threads. Uma conta só pode estar em um cliente.
+
 Não gera vídeo por IA. No TikTok, comentários e mensagens ficam em outra API (TikTok API for Business), com cadastro próprio.
 
 ## Testar

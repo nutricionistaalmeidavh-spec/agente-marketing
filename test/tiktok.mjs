@@ -15,7 +15,7 @@ rede.tkStatus = "FAILED"; rede.motivo = "spam_risk_too_many_posts"; p = await te
 // privacidade mudou entre aprovar e publicar
 p = await tenta({}, { midia: await novo(), quando: new Date(Date.now() + 3600e3).toISOString() }); rede.privacidades = ["PUBLIC_TO_EVERYONE"]; const antes = inits().length; depois(); await rodar(); assert.equal(post(p.id).status, "falhou"); assert.equal(inits().length, antes);
 // app aprovado libera público; chave de renovação nova é guardada
-rede.privacidades = ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]; t.env.TIKTOK_AUDITADO = "1"; s.exec("UPDATE conexoes SET expira='2020-01-01T00:00:00.000Z'"); p = await tenta({ privacidade: "PUBLIC_TO_EVERYONE" }, { midia: await novo() }); assert.equal(p.st, 200); assert.equal(inits().at(-1).body.post_info.privacy_level, "PUBLIC_TO_EVERYONE");
-const ren = () => rede.chamadas.filter((x) => x.body?.grant_type === "refresh_token"); s.exec("UPDATE conexoes SET expira='2020-01-01T00:00:00.000Z'"); await j("api/conta-tiktok", null, c); assert.equal(ren().length, 2); assert.notEqual(ren()[0].body.refresh_token, ren()[1].body.refresh_token);
-await j("api/desconectar", { rede: "tiktok" }, c); assert(rede.chamadas.some((x) => x.p === "/v2/oauth/revoke/")); assert.equal(s.prepare("SELECT count(*) n FROM conexoes").get().n, 0);
+rede.privacidades = ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]; t.env.TIKTOK_AUDITADO = "1"; s.exec("UPDATE contas SET expira='2020-01-01T00:00:00.000Z'"); p = await tenta({ privacidade: "PUBLIC_TO_EVERYONE" }, { midia: await novo() }); assert.equal(p.st, 200); assert.equal(inits().at(-1).body.post_info.privacy_level, "PUBLIC_TO_EVERYONE");
+const ren = () => rede.chamadas.filter((x) => x.body?.grant_type === "refresh_token"); s.exec("UPDATE contas SET expira='2020-01-01T00:00:00.000Z'"); await j("api/conta-tiktok", null, c); assert.equal(ren().length, 2); assert.notEqual(ren()[0].body.refresh_token, ren()[1].body.refresh_token);
+await j("api/desconectar", { rede: "tiktok", conta: "open-777" }, c); assert(rede.chamadas.some((x) => x.p === "/v2/oauth/revoke/")); assert.equal(s.prepare("SELECT count(*) n FROM contas").get().n, 0);
 console.log("tiktok ok");
