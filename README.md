@@ -2,7 +2,7 @@
 
 Escreve, agenda e publica posts no Threads e no TikTok pelas APIs oficiais, para a ArtiSys e para clientes. Roda no Cloudflare Workers, com D1, R2 e a IA do Cloudflare. Segue o mesmo desenho do Agente Vendas e é um Worker separado dele.
 
-**Situação:** no ar em https://social.artisys.dev. Testado com Meta e TikTok simulados; ainda não usado com contas reais.
+**Situação:** no ar em https://social.artisys.dev. Threads já publicado com conta real; TikTok conectado, falta o primeiro vídeo real.
 
 ## O que faz
 
@@ -16,6 +16,15 @@ Escreve, agenda e publica posts no Threads e no TikTok pelas APIs oficiais, para
 Cada cliente pode conectar várias contas da mesma rede e escolhe a conta em cada post. A rotina diária usa uma conta do Threads. Uma conta só pode estar em um cliente.
 
 Não gera vídeo por IA. No TikTok, comentários e mensagens ficam em outra API (TikTok API for Business), com cadastro próprio.
+
+## Postar pelo Claude
+
+Endereço do conector: `https://social.artisys.dev/mcp`. No Claude, em Conectores, adicione um conector personalizado com esse endereço. O dono entra só com a senha do painel; cada cliente entra com o código e a senha dele e só alcança o que é dele.
+
+- "Só ler" ou "Ler, criar e publicar" é escolhido na entrada.
+- Threads: o Claude cria o rascunho, mostra, espera o ok e publica ou agenda. O texto e a conta aprovados precisam bater com o rascunho.
+- TikTok: o Claude deixa o rascunho pronto e a pessoa aprova no painel, porque o TikTok exige que ela veja o vídeo e escolha a privacidade.
+- Trocar a senha do painel corta o acesso.
 
 ## Testar
 
@@ -69,5 +78,7 @@ Fontes: [regras de publicação](https://developers.tiktok.com/doc/content-shari
 | `src/ia.js` | textos da IA e trava de gastos |
 | `src/midia.js` | fotos e vídeos |
 | `src/clientes.js` | clientes |
+| `src/conector.js` | conector do Claude: entrada, permissões e ferramentas |
+| `src/login.js` | senha e limite de tentativas |
 | `src/base.js` | banco, criptografia e configuração |
 | `src/painel.html`, `src/site.js` | painel e site público |

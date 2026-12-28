@@ -11,7 +11,9 @@ import { CAMPOS_MARCA, lerMarca, gastoHoje, limiteCliente } from "./ia.js";
 import { publicarPost, auditado } from "./publicar.js";
 import { listarPosts, gerar, salvarPost, apagarPost, contaTikTok, lerRotina, salvarRotina, rodarRotina } from "./posts.js";
 import { lerComentarios, prepararRespostas, responder, listarComentarios, mudarComentario } from "./comentarios.js";
-import { listarClientes, criarCliente, mudarCliente, conferirSenha } from "./clientes.js";
+import { listarClientes, criarCliente, mudarCliente } from "./clientes.js";
+import { LIMITE_LOGIN, loginBloqueado, loginFalhou, loginCerto, conferirAcesso } from "./login.js";
+import { rotaConector } from "./conector.js";
 
 const SESSAO_S = 7 * 24 * 3600, SO_DONO = ["clientes", "cliente-criar", "cliente-mudar"];
 const donoAtivo = (env) => String(env.PAINEL_SENHA || "").length >= 12 && chaveOk(env);
@@ -42,21 +44,14 @@ async function lerSessao(request, env) {
 }
 async function rotaLogin(request, env) {
   if (!donoAtivo(env)) return json({ erro: "Crie no Cloudflare os segredos PAINEL_SENHA (12 caracteres ou mais) e CHAVE_DADOS (32 ou mais)." }, 503);
-  const ip = request.headers.get("cf-connecting-ip") || "?", f = await env.DB.prepare("SELECT n, desde FROM login_falhas WHERE ip=?").bind(ip).first();
-  const recente = f && Date.now() - Date.parse(f.desde) < 15 * 60000;
-  if (recente && f.n >= 5) return json({ erro: "Muitas tentativas. Espere 15 minutos." }, 429);
-  const c = await request.json().catch(() => ({})), senha = String(c?.senha || "").trim(), codigo = limpar(c?.codigo, 60).toLowerCase();
-  let quem = null;
-  if (codigo) {
-    const r = await env.DB.prepare("SELECT id, senha_hash FROM clientes WHERE codigo=? AND id>1 AND ativa=1").bind(codigo).first();
-    if (r && (await conferirSenha(r.senha_hash, senha))) quem = r;
-  } else if (await iguais(senha, env.PAINEL_SENHA)) quem = { id: 1 };
+  if (await loginBloqueado(request, env.DB)) return json({ erro: LIMITE_LOGIN }, 429);
+  const c = await request.json().catch(() => ({})), quem = await conferirAcesso(env, c?.codigo, c?.senha);
   if (quem) {
-    await env.DB.prepare("DELETE FROM login_falhas WHERE ip=?").bind(ip).run();
+    await loginCerto(request, env.DB);
     return json({ ok: true }, 200, { "set-cookie": await criarCookie(env, quem) });
   }
-  await env.DB.prepare(recente ? "UPDATE login_falhas SET n=n+1 WHERE ip=?" : "INSERT INTO login_falhas (ip, n, desde) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n=1, desde=excluded.desde").bind(...(recente ? [ip] : [ip, agoraISO()])).run();
-  return json({ erro: codigo ? "Código ou senha errados." : "Senha errada." }, 401);
+  await loginFalhou(request, env.DB);
+  return json({ erro: limpar(c?.codigo, 60) ? "Código ou senha errados." : "Senha errada." }, 401);
 }
 
 // ---------- API do painel ----------
@@ -125,7 +120,7 @@ export default {
     if (p === "/painel" || p === "/painel/") return new Response(PAINEL_HTML, { headers: { ...CABECALHO, "cache-control": "no-store", "content-security-policy": CSP + "script-src 'unsafe-inline'; connect-src 'self'" } });
     if (p.startsWith("/midia/") && chaveOk(env)) return abrirMidia(request, env, url);
     if (post && (p === "/meta/desconectar" || p === "/meta/apagar")) { await prepararBanco(env.DB); return avisoMeta(request, env, new URL(env.ENDERECO), p === "/meta/apagar"); }
-    if (!p.startsWith("/painel/")) return json({ erro: "nao_encontrado" }, 404);
+    if (!p.startsWith("/painel/")) return (await rotaConector(request, env, ctx, url)) || json({ erro: "nao_encontrado" }, 404);
     await prepararBanco(env.DB);
     if (post && request.headers.get("x-artisys") !== "1") return json({ erro: "origem" }, 403);
     if (p === "/painel/login" && post) return rotaLogin(request, env);
