@@ -1,0 +1,14 @@
+{
+  // Os segredos ficam no Cloudflare. Este Worker é separado do Agente Vendas e do publicador antigo de Threads.
+  "name": "agente-social",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "ai": { "binding": "AI" },
+  "d1_databases": [{ "binding": "DB", "database_name": "agente-social" }],
+  "r2_buckets": [{ "binding": "MIDIA", "bucket_name": "agente-social-midia" }],
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

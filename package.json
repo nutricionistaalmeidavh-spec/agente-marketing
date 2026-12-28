@@ -1,0 +1,14 @@
+{
+  "name": "agente-social",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/worker.js --bundle --format=esm --target=es2022 --loader:.html=text --charset=utf8 --outfile=dist/worker.js",
+    "test": "npm run build && node test/acesso.mjs && node test/threads.mjs && node test/tiktok.mjs && node test/ia.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "wrangler": "^4.177.0"
+  }
+}
