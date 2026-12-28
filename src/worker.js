@@ -110,11 +110,15 @@ export async function rodada(env) {
 const CABECALHO = { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 const CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; ";
 
+const PROVA_TIKTOK = "BtXwL0HUTtAamk7nR0QDnDEFu5pBPPLV";
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, post = request.method === "POST";
     env = ajustarEnv(env, url.origin);
     if (p === "/healthz") return json({ ok: true, painel: donoAtivo(env), threads: configurada(env, "threads"), tiktok: configurada(env, "tiktok") });
+    // Prova para o TikTok de que o site é nosso (Propriedades da URL). É público por natureza.
+    if (p === `/tiktok${PROVA_TIKTOK}.txt`) return new Response("tiktok-developers-site-verification=" + PROVA_TIKTOK, { headers: { "content-type": "text/plain; charset=utf-8" } });
     const site = pagina(p);
     if (site) return new Response(site, { headers: { ...CABECALHO, "content-security-policy": CSP + "script-src 'none'", "cache-control": "public, max-age=300" } });
     if (p === "/painel" || p === "/painel/") return new Response(PAINEL_HTML, { headers: { ...CABECALHO, "cache-control": "no-store", "content-security-policy": CSP + "script-src 'unsafe-inline'; connect-src 'self'" } });

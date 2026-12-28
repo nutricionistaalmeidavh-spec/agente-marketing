@@ -3,6 +3,7 @@ const t = criar(), { s, rede, j, cru, ligar } = t;
 // site público e portas fechadas
 for (const p of ["/", "/privacidade", "/termos", "/exclusao", "/painel"]) assert.equal((await cru(p)).status, 200, p);
 assert((await (await cru("/")).text()).includes('href="/privacidade"')); assert.equal((await j("api/estado")).st, 401); assert.equal((await cru("/nada")).status, 404);
+assert.equal(await (await cru("/tiktokBtXwL0HUTtAamk7nR0QDnDEFu5pBPPLV.txt")).text(), "tiktok-developers-site-verification=BtXwL0HUTtAamk7nR0QDnDEFu5pBPPLV");
 assert.equal((await cru("/painel/login", { method: "POST", body: "{}" })).status, 403);
 const dono = await t.entrar(), A = await t.cliente("Padaria São João", dono), B = await t.cliente("Oficina", dono);
 assert(A.codigo.startsWith("padaria-sao-joao-")); assert.equal((await j("api/clientes", null, A.c)).st, 403); assert.equal((await j("api/cliente-criar", { nome: "x" }, A.c)).st, 403);
