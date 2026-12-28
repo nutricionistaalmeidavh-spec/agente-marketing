@@ -65,7 +65,7 @@ export async function terminarLogin(C, rede, url) {
     const { r, d } = await chamar(`${THREADS}/oauth/access_token`, { method: "POST", body: new URLSearchParams({ client_id: C.env.THREADS_APP_ID, client_secret: C.env.THREADS_APP_SECRET, grant_type: "authorization_code", redirect_uri: volta(url, rede), code }) });
     if (!r.ok || !d.access_token) throw new ErroRede("Threads: " + limpar(d.error_message || d.error?.message || r.status, 200));
     const l = await chamar(`${THREADS}/access_token?` + new URLSearchParams({ grant_type: "th_exchange_token", client_secret: C.env.THREADS_APP_SECRET, access_token: d.access_token }), {});
-    if (!l.d.access_token) throw new ErroRede("Threads: não liberou o acesso de longa duração.");
+    if (!l.d.access_token) throw new ErroRede("Threads: não liberou o acesso de longa duração. " + limpar(l.d.error?.message || l.r.status, 150));
     token = l.d.access_token; segundos = l.d.expires_in;
     const eu = await threads(token, "me", { fields: "id,username" });
     conta = String(eu.id || ""); usuario = limpar(eu.username, 80);

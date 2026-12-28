@@ -8,6 +8,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
+  "observability": { "enabled": true },
   "ai": { "binding": "AI" },
   "d1_databases": [{ "binding": "DB", "database_name": "agente-social", "database_id": "fb74559f-bdbf-4822-a555-315667b66bc9" }],
   "r2_buckets": [{ "binding": "MIDIA", "bucket_name": "agente-social-midia" }],

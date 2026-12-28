@@ -16,6 +16,10 @@ import { listarClientes, criarCliente, mudarCliente, conferirSenha } from "./cli
 const SESSAO_S = 7 * 24 * 3600, SO_DONO = ["clientes", "cliente-criar", "cliente-mudar"];
 const donoAtivo = (env) => String(env.PAINEL_SENHA || "").length >= 12 && chaveOk(env);
 
+// Espaço ou quebra de linha colados junto com a chave fazem a rede recusar a conexão.
+const ajustarEnv = (env, origem = "") => ({ ...env, ENDERECO: String(env.ENDERECO || origem).replace(/\/$/, ""),
+  ...Object.fromEntries(["THREADS_APP_ID", "THREADS_APP_SECRET", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"].map((k) => [k, String(env[k] || "").trim()])) });
+
 // ---------- sessão ----------
 const chaveSessao = (env, c) => hmacHex("sessao|" + env.CHAVE_DADOS, `${c.id}|${c.id === 1 ? env.PAINEL_SENHA : c.senha_hash}`);
 async function criarCookie(env, c) {
@@ -55,7 +59,7 @@ async function rotaApi(request, env, ctx, caminho, C, url) {
     case "estado": {
       const con = (await C.db.prepare("SELECT rede, usuario, reconectar FROM conexoes WHERE cliente=?").bind(C.id).all()).results;
       return json({ dono: C.id === 1, nome: C.nome, redes: Object.keys(REDES).map((r) => ({ rede: r, nome: REDES[r], disponivel: configurada(env, r), ...(con.find((x) => x.rede === r) || {}), ligada: con.some((x) => x.rede === r && !x.reconectar) })),
-        marca: await lerMarca(C), rotina: await lerRotina(C), respostas: await lerConfig(C, "respostas", "aprovar"), tiktok_auditado: auditado(env), ia_hoje: Math.min(100, Math.round((await gastoHoje(C.db, C.id)) / limiteCliente(env) * 100)) });
+        marca: await lerMarca(C), rotina: await lerRotina(C), respostas: await lerConfig(C, "respostas", "aprovar"), erro_conexao: await lerConfig(C, "erro_conexao", ""), tiktok_auditado: auditado(env), ia_hoje: Math.min(100, Math.round((await gastoHoje(C.db, C.id)) / limiteCliente(env) * 100)) });
     }
     case "posts": return listarPosts(C);
     case "comentarios": return listarComentarios(C);
@@ -107,7 +111,7 @@ const CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-a
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname, post = request.method === "POST";
-    env = { ...env, ENDERECO: String(env.ENDERECO || url.origin).replace(/\/$/, "") };
+    env = ajustarEnv(env, url.origin);
     if (p === "/healthz") return json({ ok: true, painel: donoAtivo(env), threads: configurada(env, "threads"), tiktok: configurada(env, "tiktok") });
     const site = pagina(p);
     if (site) return new Response(site, { headers: { ...CABECALHO, "content-security-policy": CSP + "script-src 'none'", "cache-control": "public, max-age=300" } });
@@ -121,7 +125,11 @@ export default {
     if (p === "/painel/sair" && post) return json({ ok: true }, 200, { "set-cookie": "agente_social=; Path=/painel; HttpOnly; Secure; SameSite=Lax; Max-Age=0" });
     const C = await lerSessao(request, env), volta = /^\/painel\/volta\/(threads|tiktok)$/.exec(p);
     if (volta) {
-      const aviso = !C ? "expirou" : await terminarLogin(C, volta[1], new URL(env.ENDERECO + p + url.search)).catch((e) => { console.error("login_rede", resumo(e)); return "erro"; });
+      const aviso = !C ? "expirou" : await terminarLogin(C, volta[1], new URL(env.ENDERECO + p + url.search)).catch(async (e) => {
+        console.error("login_rede", resumo(e));
+        await gravarConfig(C, "erro_conexao", resumo(e)); // o painel mostra o motivo que a rede deu
+        return "erro";
+      });
       return new Response(null, { status: 302, headers: { location: `/painel?rede=${volta[1]}&aviso=${aviso}`, "referrer-policy": "no-referrer" } });
     }
     if (!C) return json({ erro: "login" }, 401);
@@ -131,6 +139,6 @@ export default {
   },
   async scheduled(_, env, ctx) {
     await prepararBanco(env.DB);
-    ctx.waitUntil(rodada({ ...env, ENDERECO: String(env.ENDERECO || "").replace(/\/$/, "") }));
+    ctx.waitUntil(rodada(ajustarEnv(env)));
   },
 };
