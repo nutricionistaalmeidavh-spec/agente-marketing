@@ -20,6 +20,13 @@ const donoAtivo = (env) => String(env.PAINEL_SENHA || "").length >= 12 && chaveO
 const ajustarEnv = (env, origem = "") => ({ ...env, ENDERECO: String(env.ENDERECO || origem).replace(/\/$/, ""),
   ...Object.fromEntries(["THREADS_APP_ID", "THREADS_APP_SECRET", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"].map((k) => [k, String(env[k] || "").trim()])) });
 
+// A Meta repete no erro a chave que recebeu. Nenhum segredo pode ir para o painel, o banco ou os registros.
+function motivoSeguro(env, e) {
+  const m = String(e?.message || e);
+  if (/client.?secret/i.test(m)) return "a chave secreta do aplicativo está errada. Confira no Cloudflare.";
+  return resumo(["PAINEL_SENHA", "CHAVE_DADOS", "THREADS_APP_SECRET", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"].reduce((t, k) => (env[k] ? t.replaceAll(env[k], "[oculto]") : t), m));
+}
+
 // ---------- sessão ----------
 const chaveSessao = (env, c) => hmacHex("sessao|" + env.CHAVE_DADOS, `${c.id}|${c.id === 1 ? env.PAINEL_SENHA : c.senha_hash}`);
 async function criarCookie(env, c) {
@@ -126,8 +133,9 @@ export default {
     const C = await lerSessao(request, env), volta = /^\/painel\/volta\/(threads|tiktok)$/.exec(p);
     if (volta) {
       const aviso = !C ? "expirou" : await terminarLogin(C, volta[1], new URL(env.ENDERECO + p + url.search)).catch(async (e) => {
-        console.error("login_rede", resumo(e));
-        await gravarConfig(C, "erro_conexao", resumo(e)); // o painel mostra o motivo que a rede deu
+        const motivo = motivoSeguro(env, e);
+        console.error("login_rede", motivo);
+        await gravarConfig(C, "erro_conexao", motivo); // o painel mostra o motivo que a rede deu
         return "erro";
       });
       return new Response(null, { status: 302, headers: { location: `/painel?rede=${volta[1]}&aviso=${aviso}`, "referrer-policy": "no-referrer" } });

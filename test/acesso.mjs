@@ -10,8 +10,12 @@ assert(A.codigo.startsWith("padaria-sao-joao-")); assert.equal((await j("api/cli
 const outro = new URL((await j("api/conectar", { rede: "threads" }, B.c)).url).searchParams.get("state");
 assert.equal((await ligar("threads", A.c, () => `/painel/volta/threads?code=abc&state=${outro}`)).aviso, "expirou"); assert.equal((await ligar("threads", A.c, (u) => u + "0")).aviso, "expirou");
 // A rede recusa a chave: o painel recebe o motivo. Espaço colado na chave não atrapalha.
-rede.quebrar = (c) => (c.p === "/oauth/access_token" ? [{ error_message: "Error validating client secret." }, 400] : null);
-assert.equal((await ligar("threads", A.c)).aviso, "erro"); assert((await j("api/estado", null, A.c)).erro_conexao.includes("client secret")); rede.quebrar = null;
+rede.quebrar = (c) => (c.p === "/oauth/access_token" ? [{ error_message: rede.motivo }, 400] : null);
+for (const [motivo, espera] of [["Invalid client_secret: seg-threads", "chave secreta"], ["Falhou com seg-threads", "[oculto]"]]) {
+  rede.motivo = motivo; assert.equal((await ligar("threads", A.c)).aviso, "erro");
+  const x = (await j("api/estado", null, A.c)).erro_conexao; assert(x.includes(espera)); assert(!x.includes("seg-threads"));
+}
+rede.quebrar = null;
 t.env.THREADS_APP_SECRET = " seg-threads\n"; const l = await ligar("threads", A.c); t.env.THREADS_APP_SECRET = "seg-threads";
 assert.equal(rede.chamadas.findLast((c) => c.p === "/oauth/access_token").body.client_secret, "seg-threads"); assert.equal(l.aviso, "ok"); assert.equal(l.url.searchParams.get("redirect_uri"), "https://agente.exemplo/painel/volta/threads"); assert(l.url.searchParams.get("scope").includes("threads_manage_replies"));
 assert.equal((await ligar("threads", B.c)).aviso, "outra"); assert(!JSON.stringify(s.prepare("SELECT * FROM conexoes").all()).includes("longo"));
