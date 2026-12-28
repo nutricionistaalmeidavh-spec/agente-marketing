@@ -1,14 +1,16 @@
 {
   // Os segredos ficam no Cloudflare. Este Worker é separado do Agente Vendas e do publicador antigo de Threads.
+  // O domínio social.artisys.dev foi ligado no Cloudflare e não é mexido por este arquivo.
   "name": "agente-social",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
   "ai": { "binding": "AI" },
-  "d1_databases": [{ "binding": "DB", "database_name": "agente-social" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "agente-social", "database_id": "fb74559f-bdbf-4822-a555-315667b66bc9" }],
   "r2_buckets": [{ "binding": "MIDIA", "bucket_name": "agente-social-midia" }],
+  "vars": { "ENDERECO": "https://social.artisys.dev", "TIKTOK_AUDITADO": "0" },
   "triggers": { "crons": ["*/5 * * * *"] }
 }
